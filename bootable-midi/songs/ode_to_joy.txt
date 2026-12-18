@@ -1,0 +1,9 @@
+# Ode to Joy - Ludwig van Beethoven, Symphony No. 9 (1824), public domain.
+# The main theme, 16 bars in 4/4, with a ritardando over the last two bars
+# (three tempo changes) so that the player's Set Tempo handling is exercised.
+@tempo=132 @gate=0.85
+E4:1 E4:1 F4:1 G4:1 | G4:1 F4:1 E4:1 D4:1 | C4:1 C4:1 D4:1 E4:1 | E4:1.5 D4:0.5 D4:2 |
+E4:1 E4:1 F4:1 G4:1 | G4:1 F4:1 E4:1 D4:1 | C4:1 C4:1 D4:1 E4:1 | D4:1.5 C4:0.5 C4:2 |
+D4:1 D4:1 E4:1 C4:1 | D4:1 E4:0.5 F4:0.5 E4:1 C4:1 | D4:1 E4:0.5 F4:0.5 E4:1 D4:1 | C4:1 D4:1 G3:2 |
+E4:1 E4:1 F4:1 G4:1 | G4:1 F4:1 E4:1 D4:1 |
+@tempo=112 C4:1 C4:1 @tempo=96 D4:1 E4:1 | @tempo=80 D4:1.5 C4:0.5 C4:2
