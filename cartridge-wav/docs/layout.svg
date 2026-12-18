@@ -1,0 +1,72 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 860 560" font-family="monospace" font-size="13">
+  <rect width="860" height="560" fill="#ffffff"/>
+  <text x="430" y="26" text-anchor="middle" font-size="17" font-weight="bold">out/game.wav - one file, two readings (not to scale)</text>
+  <text x="170" y="52" text-anchor="middle" font-weight="bold" fill="#1b5e9e">what a WAV player sees</text>
+  <text x="690" y="52" text-anchor="middle" font-weight="bold" fill="#2e7d32">what a Game Boy sees</text>
+  <text x="430" y="52" text-anchor="middle" font-weight="bold">bytes</text>
+
+  <!-- the file -->
+  <g stroke="#222" stroke-width="1.5">
+    <rect x="350" y="64"  width="160" height="56"  fill="#bbdefb"/>
+    <rect x="350" y="120" width="160" height="34"  fill="#e0e0e0"/>
+    <rect x="350" y="154" width="160" height="52"  fill="#c8e6c9"/>
+    <rect x="350" y="206" width="160" height="118" fill="#a5d6a7"/>
+    <rect x="350" y="324" width="160" height="30"  fill="#bbdefb"/>
+    <rect x="350" y="354" width="160" height="176" fill="#ffe0b2"/>
+  </g>
+  <g text-anchor="middle">
+    <text x="430" y="88">RIFF WAVE fmt</text>
+    <text x="430" y="106">JUNK hdr</text>
+    <text x="430" y="142">vectors</text>
+    <text x="430" y="184">cart header</text>
+    <text x="430" y="262">code, graphics,</text>
+    <text x="430" y="280">song data, $FF</text>
+    <text x="430" y="344">"data" + size</text>
+    <text x="430" y="436">PCM samples</text>
+    <text x="430" y="454">8-bit, 22050 Hz</text>
+  </g>
+  <!-- offsets -->
+  <g text-anchor="end" fill="#555" font-size="12">
+    <text x="344" y="76">$000000</text>
+    <text x="344" y="132">$00002C</text>
+    <text x="344" y="166">$000100</text>
+    <text x="344" y="218">$000150</text>
+    <text x="344" y="336">$007FF8</text>
+    <text x="344" y="366">$008000</text>
+    <text x="344" y="528">$0FFFFF</text>
+  </g>
+
+  <!-- WAV reading -->
+  <g fill="#1b5e9e">
+    <path d="M300 64 h-12 v56 h12" fill="none" stroke="#1b5e9e" stroke-width="2"/>
+    <text x="280" y="88" text-anchor="end">RIFF header, fmt chunk,</text>
+    <text x="280" y="104" text-anchor="end">JUNK chunk header</text>
+    <path d="M300 122 h-12 v200 h12" fill="none" stroke="#1b5e9e" stroke-width="2"/>
+    <text x="280" y="214" text-anchor="end">JUNK payload: $7FCC bytes</text>
+    <text x="280" y="230" text-anchor="end">a player skips all of it</text>
+    <path d="M300 326 h-12 v26 h12" fill="none" stroke="#1b5e9e" stroke-width="2"/>
+    <text x="280" y="344" text-anchor="end">data chunk header</text>
+    <path d="M300 356 h-12 v174 h12" fill="none" stroke="#1b5e9e" stroke-width="2"/>
+    <text x="280" y="436" text-anchor="end">the music: 46.07 s</text>
+    <text x="280" y="452" text-anchor="end">this is what you hear</text>
+  </g>
+
+  <!-- GB reading -->
+  <g fill="#2e7d32">
+    <path d="M520 64 h12 v56 h-12" fill="none" stroke="#2e7d32" stroke-width="2"/>
+    <text x="540" y="88">RST $00-$28: never executed</text>
+    <text x="540" y="104">(the game does not use them)</text>
+    <text x="540" y="142">RST $30/$38, interrupt vectors</text>
+    <path d="M520 156 h12 v48 h-12" fill="none" stroke="#2e7d32" stroke-width="2"/>
+    <text x="540" y="176">entry point, logo, MBC5,</text>
+    <text x="540" y="192">size byte, checksums</text>
+    <path d="M520 208 h12 v144 h-12" fill="none" stroke="#2e7d32" stroke-width="2"/>
+    <text x="540" y="262">the game: ROM banks 0-1</text>
+    <text x="540" y="278">(32 KB, boot ROM jumps to $0100)</text>
+    <text x="540" y="344">last 8 bytes of bank 1: just data</text>
+    <path d="M520 356 h12 v174 h-12" fill="none" stroke="#2e7d32" stroke-width="2"/>
+    <text x="540" y="436">ROM banks 2-63: never mapped,</text>
+    <text x="540" y="452">never executed</text>
+  </g>
+  <text x="430" y="550" text-anchor="middle" fill="#555" font-size="12">blue = RIFF structure   green = Game Boy program   orange = audio   grey = shared vectors</text>
+</svg>

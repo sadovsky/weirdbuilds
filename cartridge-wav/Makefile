@@ -28,13 +28,17 @@ INCS     := src/hw.inc $(B)/freq.inc $(B)/font.2bpp
 GAME_OBJ := $(patsubst src/%.asm,$(B)/game/%.o,$(GAME_SRC))
 M1_OBJ   := $(patsubst src/%.asm,$(B)/m1/%.o,$(M1_SRC))
 
-.PHONY: all rom silent capture wav verify m1 test mgba clean
+.PHONY: all rom silent capture wav verify m1 test mgba sameboy clean
 all: wav m1
 
 $(B)/freq.inc $(B)/font.2bpp &: tools/gen_assets.py
 	$(PY) tools/gen_assets.py $(B)
 
-$(B)/game/%.o $(B)/m1/%.o: src/%.asm $(INCS)
+$(B)/game/%.o: src/%.asm $(INCS)
+	@mkdir -p $(dir $@)
+	$(RGBASM) -Wall -I src -I $(B) -o $@ $<
+
+$(B)/m1/%.o: src/%.asm $(INCS)
 	@mkdir -p $(dir $@)
 	$(RGBASM) -Wall -I src -I $(B) -o $@ $<
 
@@ -80,6 +84,11 @@ $(B)/mgba_check: tools/mgba_check.c
 mgba: $(B)/mgba_check $(O)/game.wav $(O)/m1.wav
 	$(PY) tools/mgba_run.py $(B)/mgba_check $(O)/m1.wav $(B)/m1.sym
 	$(PY) tools/mgba_run.py $(B)/mgba_check $(O)/game.wav $(B)/game.sym
+
+# ---- optional third emulator: make sameboy SAMEBOY_TESTER=/path/to/sameboy_tester
+sameboy: $(O)/game.wav $(O)/m1.wav
+	$(PY) tools/sameboy_run.py $(SAMEBOY_TESTER) $(O)/m1.wav blank
+	$(PY) tools/sameboy_run.py $(SAMEBOY_TESTER) $(O)/game.wav title
 
 test: all
 	$(PY) -m pytest -q tests

@@ -13,7 +13,7 @@ DEF DRAW_BLANK  EQU $04     ; hide "PRESS START"
 DEF DRAW_OVER   EQU $08     ; show "GAME OVER"
 
 DEF PLAYER_Y    EQU 144     ; OAM Y (screen y = Y - 16)
-DEF PLAYER_STEP EQU 3
+DEF PLAYER_STEP EQU 4
 DEF NOTE_COUNT  EQU 3
 DEF CATCH_TOP   EQU 136     ; note Y range in which it can be caught
 DEF CATCH_END   EQU 150     ; at or below this it is a miss
@@ -266,9 +266,9 @@ UpdateNotes:
     ld [hli], a             ; y = 0
     inc hl
     call Random
-    and $1F
-    add 20
-    ld [hli], a             ; delay 20..51 frames
+    and $3F
+    add 24
+    ld [hli], a             ; delay 24..87 frames
     jr .next
 .skip
     inc hl
@@ -292,7 +292,7 @@ OnCatch:
     ld a, [wCatches]
     inc a
     ld [wCatches], a
-    and 7
+    and 15                  ; every 16 catches the notes fall faster
     jr nz, .nospeed
     ld a, [wSpeed]
     cp MAX_SPEED
