@@ -31,7 +31,7 @@ def ode_overlay(path, d):
     period = float(open(path).read().split("# period-us=")[1].split()[0])
     quota = d["rabbit_quota_us"] / period
     t = d["t"]
-    start = int(np.argmax(d["F"] > 0)) if (d["F"] > 0).any() else 0   # founders take a tick to appear
+    start = min(int(np.searchsorted(t, 0.3)), len(t) - 2)             # founders take a few ticks to appear
     cuts = [start] + [int(i) + 1 for i in np.flatnonzero(np.abs(np.diff(quota)) > 1e-9) if i + 1 > start] + [len(t)]
     T, R, F, steps = [], [], [], []
     y = [max(d["R"][start], 1), max(d["F"][start], 1)]
