@@ -409,62 +409,161 @@ OpMovIAB:
     jp OpNext
 
 ; ------------------------------------------------------------ templates
-; Read the nops after the instruction into hTpl (complemented).
-; Out: A = hTplLen = template length (0..MAX_TPL).
+; A template is the run of nops (at most MAX_TPL) after an instruction.
+; Searching for its complement is done with a rolling comparison: the nop
+; bits of the cells walked over are shifted into one byte and compared
+; with the wanted pattern under a mask, so every cell costs the same few
+; cycles however long the template is and however many near misses the
+; soup holds.  Worst case (both directions to the limit) is about 12,000
+; machine cycles, well inside one frame.
+
+; Read the template after the instruction at hIP.
+; Out: A = hTplLen = length; hPatF / hPatB = the complement as it must
+; appear walking forward / backward; hMask = low `length` bits set.
 ReadTemplate:
     ldh a, [hIP]
     ld l, a
     ldh a, [hIP + 1]
     or HIGH(wSoup)
     ld h, a
-    ld de, hTpl
-    ld b, 0
+    ld de, $0001        ; D = forward pattern, E = 1 << length
+    ld bc, 0            ; B = length, C = backward pattern
 .loop
-    inc hl
+    inc l
+    jr nz, .samepage
+    inc h
     res 4, h            ; $D000 wraps to $C000
+.samepage
     ld a, [hl]
     and $1F
     cp 2
     jr nc, .end
-    xor 1
-    ld [de], a
-    inc e
+    xor 1               ; the complement; carry is clear
+    jr z, .shift
+    ld a, c
+    or e
+    ld c, a
+    scf
+.shift
+    rl d
+    sla e
     inc b
     ld a, b
     cp MAX_TPL
     jr nz, .loop
 .end
+    ld a, d
+    ldh [hPatF], a
+    ld a, c
+    ldh [hPatB], a
+    ld a, e
+    dec a
+    ldh [hMask], a
     ld a, b
     ldh [hTplLen], a
     ret
 
-; Does the complement template sit at HL?  Z if so.  Preserves HL, BC.
-MatchAt:
-    push hl
-    push bc
+MACRO STEP_F
+    inc l
+    jr nz, .stepped\@
+    inc h
+    res 4, h
+.stepped\@
+ENDM
+
+MACRO STEP_B
+    ld a, l
+    dec l
+    or a
+    jr nz, .stepped\@
+    dec h
+    set 6, h            ; $BFxx -> $CFxx
+    res 5, h
+    res 4, h
+.stepped\@
+ENDM
+
+; Walk the soup from HL looking for the pattern.  \1 = F or B.
+; In:  HL = first cell, B = candidates to try (0 = 256).
+; Out: carry set on a match, HL = the cell that completed it,
+;      B = candidates that were left, counting this one.
+MACRO SCAN
+    ldh a, [hPat\1]
+    ld e, a
     ldh a, [hTplLen]
-    ld b, a
-    ld de, hTpl
-.loop
-    ld a, [de]
-    ld c, a
+    ld d, a             ; nops still needed before a window is complete
+    dec a
+    jr z, .fill\@
+    ldh [hTmp], a       ; the first length-1 cells cannot complete a match
+.pre\@
     ld a, [hl]
     and $1F
-    cp c
-    jr nz, .no
-    inc e
-    inc hl
-    res 4, h
+    srl a
+    jr nz, .prebad\@
+    rl c
+    dec d
+    jr .prenext\@
+.prebad\@
+    ldh a, [hTplLen]
+    ld d, a
+.prenext\@
+    STEP_\1
+    ldh a, [hTmp]
+    dec a
+    ldh [hTmp], a
+    jr nz, .pre\@
+.fill\@                 ; D = nops still needed
+    ld a, [hl]
+    and $1F
+    srl a
+    jr nz, .fbad\@
+    rl c
+    dec d
+    jr nz, .fnext\@
+    ldh a, [hMask]      ; window complete: D becomes the mask
+    ld d, a
+    jr .cmp\@
+.fbad\@
+    ldh a, [hTplLen]
+    ld d, a
+.fnext\@
+    STEP_\1
     dec b
-    jr nz, .loop
-.no
-    pop bc
-    pop hl
+    jr nz, .fill\@
+    or a
     ret
+.check\@                ; C = last 8 nop bits, D = mask, E = pattern
+    ld a, [hl]
+    and $1F
+    srl a
+    jr nz, .cbad\@
+    rl c
+.cmp\@
+    ld a, c
+    xor e
+    and d
+    jr z, .hit\@
+    STEP_\1
+    dec b
+    jr nz, .check\@
+    or a
+    ret
+.cbad\@
+    ldh a, [hTplLen]
+    ld d, a
+    jr .fnext\@
+.hit\@
+    scf
+    ret
+ENDM
 
-; Forward search, 256 candidates starting right after the template.
-; Out: carry set, A = distance, HL = candidate.
-SearchFwd:
+ScanFwd:
+    SCAN F
+ScanBwd:
+    SCAN B
+
+; HL = first cell of the forward walk (right after the template)
+FwdStart:
     ldh a, [hTplLen]
     inc a
     ld c, a
@@ -476,146 +575,78 @@ SearchFwd:
     and $0F
     or HIGH(wSoup)
     ld h, a
-    ldh a, [hTpl]
-    ld c, a
-    ld b, 0
-.loop
-    ld a, [hl]
-    and $1F
-    cp c
-    jr z, .verify
-.next
-    inc hl
-    res 4, h
-    dec b
-    jr nz, .loop
-    or a
-    ret
-.verify
-    call MatchAt
-    jr nz, .next
-    xor a
-    sub b
-    scf
     ret
 
-; Backward search, B candidates (0 = 256) ending right before the
-; instruction.  Out: carry set, HL = candidate.
-SearchBwd:
-    ldh a, [hTplLen]
-    ld c, a
+; HL = first cell of the backward walk (right before the instruction)
+BwdStart:
     ldh a, [hIP]
-    sub c
+    sub 1
     ld l, a
     ldh a, [hIP + 1]
     sbc 0
     and $0F
     or HIGH(wSoup)
     ld h, a
-    ldh a, [hTpl]
-    ld c, a
-.loop
-    ld a, [hl]
-    and $1F
-    cp c
-    jr z, .verify
-.next
-    dec hl
-    ld a, h
-    and $0F
-    or HIGH(wSoup)
-    ld h, a
-    dec b
-    jr nz, .loop
-    or a
-    ret
-.verify
-    call MatchAt
-    jr nz, .next
-    scf
     ret
 
 ; Bounded template search.  A = directions (bit 0 forward, bit 1 backward).
-; The nearer match wins, forward on a tie.  Out: carry set and DE = the
-; address just after the matching template.
+; The nearer match wins, forward on a tie.  Out: carry set, DE = the
+; address just after the matching template, hDist = its distance.
 Search:
     cp 3
     jr z, .both
     rra
     jr nc, .backonly
-    call SearchFwd
-    ret nc
-    jr .found
-.backonly
+    call FwdStart
     ld b, 0
-    call SearchBwd
+    call ScanFwd
     ret nc
-    jr .found
-.both
-    ; outward: HL walks forward, DE walks backward, one step each per turn
-    ldh a, [hTplLen]
-    ld c, a
-    ldh a, [hIP]
-    sub c
-    ld e, a
-    ldh a, [hIP + 1]
-    sbc 0
-    and $0F
-    or HIGH(wSoup)
-    ld d, a
-    inc c
-    ldh a, [hIP]
-    add c
-    ld l, a
-    ldh a, [hIP + 1]
-    adc 0
-    and $0F
-    or HIGH(wSoup)
-    ld h, a
-    ldh a, [hTpl]
-    ld c, a
-    ld b, 0
-.loop
-    ld a, [hl]
-    and $1F
-    cp c
-    jr z, .verifyf
-.nextf
+    xor a
+.fwdfound               ; A = candidates offered
+    sub b
+    ldh [hDist], a
     inc hl
-    res 4, h
-    ld a, [de]
-    and $1F
-    cp c
-    jr z, .verifyb
-.nextb
-    dec de
-    ld a, d
+    ld e, l
+    ld a, h
     and $0F
-    or HIGH(wSoup)
     ld d, a
-    dec b
-    jr nz, .loop
-    or a
+    scf
     ret
-.verifyf
+.backonly
+    call BwdStart
+    ld b, 0
+    call ScanBwd
+    ret nc
+    call .bwdfound
+    scf
+    ret
+.both
+    call BwdStart
+    ld b, 0
+    call ScanBwd
+    jr nc, .fwdonly
+    call .bwdfound
     push de
-    call MatchAt
+    ldh a, [hDist]      ; forward wins if it is at least as near
+    inc a
+    ldh [hLimit], a
+    ld b, a
+    call FwdStart
+    call ScanFwd
     pop de
-    jr nz, .nextf
-    jr .found
-.verifyb
-    push hl
-    push de
-    ld h, d
-    ld l, e
-    call MatchAt
-    pop de
-    pop hl
-    jr nz, .nextb
-    ld h, d
-    ld l, e
-.found
-    xor a               ; B counted down from 0: distance = -B
+    ccf
+    ret c               ; nothing nearer ahead: the match behind stands
+    ldh a, [hLimit]
+    jr .fwdfound
+.fwdonly
+    call FwdStart
+    ld b, 0
+    call ScanFwd
+    ret nc
+    xor a
+    jr .fwdfound
+.bwdfound               ; HL = lowest cell of the match, B = candidates left
+    xor a
     sub b
     ldh [hDist], a
     ldh a, [hTplLen]
@@ -625,7 +656,6 @@ Search:
     adc 0
     and $0F
     ld d, a
-    scf
     ret
 
 ; DE = address of the instruction after the template

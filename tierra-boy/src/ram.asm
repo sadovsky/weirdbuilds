@@ -95,7 +95,10 @@ hGen::      db
 hStack::    ds 8
 hBurst::    db
 hTplLen::   db
-hTpl::      ds MAX_TPL
+hPatF::     db
+hPatB::     db
+hMask::     db
+hLimit::    db
 hDir::      db
 hDist::     db
 hRow::      db

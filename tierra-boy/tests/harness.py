@@ -135,8 +135,17 @@ class Machine:
         self.tick(2, render=True)
         self.pb.screen.image.save(path)
 
+    def cart_ram(self):
+        """The 32 KB of cartridge RAM (what a .sav/.ram file holds)."""
+        import io
+        buf = io.BytesIO()
+        self.pb.stop(save=True, ram_file=buf)
+        self.stopped = True
+        return buf.getvalue()
+
     def close(self):
-        self.pb.stop(save=False)
+        if not getattr(self, "stopped", False):
+            self.pb.stop(save=False)
         shutil.rmtree(self.dir, ignore_errors=True)
 
 
