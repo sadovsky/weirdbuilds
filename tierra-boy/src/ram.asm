@@ -25,6 +25,7 @@ wTotal::      ds 4              ; instructions executed
 wVMEnd::
 ; --- everything below is ROM-side bookkeeping, not part of the spec ---
 wHint::       dw                ; no free cell below this address
+wEpoch::      dw                ; opcode changes so far (see vm.asm)
 wASize::      db
 wAMe::        db
 wNGen::       db
@@ -75,6 +76,9 @@ SECTION "JumpCache", SRAM[$B000], BANK[0]
 sJCKey::    ds 64               ; $80 | (ip & 63), 0 = empty
 sJCLo::     ds 64               ; target, low byte
             ds 64               ; target, high byte
+            ds 64
+sNCKey::    ds 64               ; failed searches: $80 | (ip & 63)
+            ds 128              ; wEpoch when the search failed
 
 ; ------------------------------------------------------------------- HRAM
 SECTION "HRAM", HRAM

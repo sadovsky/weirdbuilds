@@ -3,6 +3,23 @@
 ; registers live in HRAM (hCre...), copied in and out by RunBurst.
 SECTION "VM", ROM0
 
+; HL = key slot in cache page \1 for the instruction at hIP, C = low byte
+; of hIP
+MACRO JC_INDEX
+    ldh a, [hIP]
+    ld c, a
+    rlca
+    rlca
+    and 3
+    ld b, a
+    ldh a, [hIP + 1]
+    add a
+    add a
+    or b
+    ld l, a
+    ld h, HIGH(\1)
+ENDM
+
 ; Run A instructions of the loaded creature.
 VMRun::
     ldh [hBurst], a
@@ -593,6 +610,44 @@ BwdStart:
 ; The nearer match wins, forward on a tie.  Out: carry set, DE = the
 ; address just after the matching template, hDist = its distance.
 Search:
+    ldh [hDir], a
+    JC_INDEX sNCKey
+    ld a, c
+    and 63
+    or $80
+    cp [hl]
+    jr nz, .search
+    set 6, l
+    ld a, [wEpoch]
+    cp [hl]
+    jr nz, .search
+    res 6, l
+    set 7, l
+    ld a, [wEpoch + 1]
+    cp [hl]
+    jr nz, .search
+    or a                ; known to fail, and nothing has changed since
+    ret
+.search
+    ldh a, [hDir]
+    call SearchRaw
+    ret c
+    JC_INDEX sNCKey     ; remember the failure
+    ld a, c
+    and 63
+    or $80
+    ld [hl], a
+    set 6, l
+    ld a, [wEpoch]
+    ld [hl], a
+    res 6, l
+    set 7, l
+    ld a, [wEpoch + 1]
+    ld [hl], a
+    or a
+    ret
+
+SearchRaw:
     cp 3
     jr z, .both
     rra
@@ -685,24 +740,21 @@ AfterTplDE:
 ; reference cover it.
 DEF JC_MAX_DIST EQU 40
 
-; HL = cache key slot for the instruction at hIP, C = low byte of hIP
-MACRO JC_INDEX
-    ldh a, [hIP]
-    ld c, a
-    rlca
-    rlca
-    and 3
-    ld b, a
-    ldh a, [hIP + 1]
-    add a
-    add a
-    or b
-    ld l, a
-    ld h, HIGH(sJCKey)
-ENDM
+
+; Failed searches are remembered too (they are the expensive ones: both
+; directions to the limit).  A failure depends on every cell in reach, so
+; these entries carry the value of wEpoch, a counter of opcode changes
+; anywhere in the soup, and are only believed while it has not moved.
 
 ; The opcode of soup cell DE changed.  Preserves BC, DE.
 InvalidateDE::
+    ld hl, wEpoch
+    inc [hl]
+    jr nz, .epoch
+    inc hl
+    inc [hl]
+    call z, ClearFailures   ; the counter wrapped: forget them all
+.epoch
     ld a, e
     rlca
     rlca
@@ -734,6 +786,19 @@ InvalidateAll::
     ld [hli], a
     dec b
     jr nz, .loop
+    ; fall through
+
+; Preserves BC, DE.
+ClearFailures:
+    push bc
+    ld hl, sNCKey
+    xor a
+    ld b, 64
+.loop
+    ld [hli], a
+    dec b
+    jr nz, .loop
+    pop bc
     ret
 
 TplFail:
@@ -757,7 +822,7 @@ OpJmpB:
 JmpCommon:
     ldh [hDir], a
     ; ---- jump cache (see the note at InvalidateDE)
-    JC_INDEX
+    JC_INDEX sJCKey
     ld a, c
     and 63
     or $80
@@ -779,7 +844,7 @@ JmpCommon:
     ldh a, [hDist]
     cp JC_MAX_DIST + 1
     jp nc, SetIPDE
-    JC_INDEX
+    JC_INDEX sJCKey
     ld a, c
     and 63
     or $80

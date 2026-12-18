@@ -107,6 +107,7 @@ class Machine:
             # the ROM remembers jmp targets; soup edits from outside must
             # drop them (the ROM does this itself for its own writes)
             self.poke("sJCKey", bytes(64))
+            self.poke("sNCKey", bytes(64))
 
     def load_state(self, ref):
         """Copy a reference Tierra's whole state into the (stopped) ROM."""

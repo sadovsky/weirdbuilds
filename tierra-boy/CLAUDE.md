@@ -99,3 +99,22 @@ Nothing risky. No Nintendo assets; let `rgbfix` write the logo at build time.
 - Link cable "migration": two Game Boys exchange creatures over serial, like Ray's network Tierra.
 - Sonify births and deaths on the APU, a drone that changes as the ecology does.
 - Export the genebank and plot a phylogeny on a PC.
+
+## Build status (measured, PyBoy 2.9.0 only)
+
+Milestones 1-7 are built and covered by `make test` (123 tests pass). See
+`README.md` for the memory map, the list of departures from Ray's Tierra and
+the per-milestone status.
+
+- Measured Tierra instructions/s, full soup of ancestors, mutations off:
+  DMG 6,871 (turbo 7,808); CGB double speed 13,107 (turbo 14,990). In a
+  parasite-dominated soup: DMG 1,870 (turbo 2,288); CGB 3,693 (turbo 5,705).
+  The 10-15 k/s DMG estimate above was not reached.
+- Parasites: reference and ROM (bit-exact, CGB) both hold a verified
+  45-instruction parasite with seed `$ACE1`, rate "Ray"; first seen at
+  2,820,000 instructions in the reference, checked in the ROM at 2,900,000.
+- Not verified on SameBoy or hardware. The ancestor was written from memory
+  of the published listing and not diffed against the original file.
+- Spec lives in `tools/tierra_ref.py`; constants there must match
+  `src/defs.inc`. Soup edits from outside the VM must clear the jump caches
+  (`sJCKey`, `sNCKey`), as `tests/harness.py` does.
