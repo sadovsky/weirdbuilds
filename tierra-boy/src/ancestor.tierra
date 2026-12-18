@@ -1,0 +1,84 @@
+; Tierra Boy ancestor 0080aaa -- 80 instructions.
+; Written out from the listing published in the appendix of
+; T. S. Ray, "An Approach to the Synthesis of Life" (1991).
+; One mnemonic per line; ';' starts a comment.
+nop1      ;  0 beginning template 1111
+nop1      ;  1
+nop1      ;  2
+nop1      ;  3
+zero      ;  4 cx = 0
+not0      ;  5 cx = 1
+shl       ;  6 cx = 2
+shl       ;  7 cx = 4
+mov_cd    ;  8 dx = cx (template size)
+adrb      ;  9 ax = address after the beginning template (search back)
+nop0      ; 10 complement of beginning template
+nop0      ; 11
+nop0      ; 12
+nop0      ; 13
+sub_ac    ; 14 ax = ax - cx  -> start of mother
+mov_ab    ; 15 bx = start of mother
+adrf      ; 16 ax = address after the end template (search forward)
+nop0      ; 17 complement of end template
+nop0      ; 18
+nop0      ; 19
+nop1      ; 20
+inc_a     ; 21 include the dummy instruction after the end template
+sub_ab    ; 22 cx = ax - bx  -> size of mother
+nop1      ; 23 reproduction loop template 1101
+nop1      ; 24
+nop0      ; 25
+nop1      ; 26
+mal       ; 27 allocate daughter of size cx, address to ax
+call      ; 28 call the copy procedure
+nop0      ; 29 complement of copy procedure template
+nop0      ; 30
+nop1      ; 31
+nop1      ; 32
+divide    ; 33 daughter becomes an independent creature
+jmp       ; 34 back to the reproduction loop
+nop0      ; 35 complement of reproduction loop template
+nop0      ; 36
+nop1      ; 37
+nop0      ; 38
+ifz       ; 39 dummy separator
+nop1      ; 40 copy procedure template 1100
+nop1      ; 41
+nop0      ; 42
+nop0      ; 43
+push_ax   ; 44
+push_bx   ; 45
+push_cx   ; 46
+nop1      ; 47 copy loop template 1010
+nop0      ; 48
+nop1      ; 49
+nop0      ; 50
+mov_iab   ; 51 [ax] = [bx]
+dec_c     ; 52
+ifz       ; 53 if cx == 0 ...
+jmp       ; 54 ... leave the copy loop
+nop0      ; 55 complement of copy exit template
+nop1      ; 56
+nop0      ; 57
+nop0      ; 58
+inc_a     ; 59
+inc_b     ; 60
+jmp       ; 61 next iteration of the copy loop
+nop0      ; 62 complement of copy loop template
+nop1      ; 63
+nop0      ; 64
+nop1      ; 65
+ifz       ; 66 dummy separator
+nop1      ; 67 copy exit template 1011
+nop0      ; 68
+nop1      ; 69
+nop1      ; 70
+pop_cx    ; 71
+pop_bx    ; 72
+pop_ax    ; 73
+ret       ; 74
+nop1      ; 75 end template 1110
+nop1      ; 76
+nop1      ; 77
+nop0      ; 78
+ifz       ; 79 dummy separator between creatures
