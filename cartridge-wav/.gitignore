@@ -1,0 +1,5 @@
+# Built artefacts contain the Nintendo logo (written by rgbfix) - never commit.
+build/
+out/
+__pycache__/
+.pytest_cache/
