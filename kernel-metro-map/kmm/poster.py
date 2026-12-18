@@ -88,6 +88,11 @@ def _transitmap(tools, ml: L.MapLayout) -> tuple[str, float, float]:
     # zero-width outlines are still emitted; drop them
     inner = re.sub(r'<polyline class="transit-edge-outline[^>]*/>\s*', "", inner)
     inner = inner.replace(";;", ";")
+    # transitmap emits its elements in pointer order, which changes from run to
+    # run; the drawing is the same, so sort them to make the poster reproducible
+    elems = re.findall(r"<(?:polyline|path|polygon|circle)\b[^>]*/>", inner)
+    if elems and not re.sub(r"<(?:polyline|path|polygon|circle)\b[^>]*/>|</?g\s*/?>|\s+", "", inner):
+        inner = "".join(sorted(elems))
     return inner, -x_off * TM_RES, height + y_off * TM_RES
 
 
@@ -239,7 +244,7 @@ def render_poster(net: Network, info: PosterInfo, size: str = "24x36",
     ky = by + 96 + leg_rows * row_h + 16
     o.append(f'<path d="M{M + pad} {ky - 12} h{inner_w - 2 * pad:.0f}" stroke="{S.MUTED}" stroke-width="1"/>')
     kx = M + pad + 22
-    key = [("Station: a loaded module", False, False),
+    key = [("Station: a kernel module", False, False),
            ("Interchange: served by lines of two or more subsystems", True, False)]
     if info.new or info.closed:
         key.append(("Newly opened: not in the earlier snapshot", False, True))
