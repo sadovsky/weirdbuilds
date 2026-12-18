@@ -14,9 +14,10 @@ Six odd little builds, one directory each. Every directory has its brief in
 
 ## Toolchain
 
-Debian/Ubuntu packages: `nasm qemu-system-x86 cc65 timidity fluidsynth fluid-soundfont-gm sox ffmpeg graphviz cmake bison flex libpng-dev`.
+Debian/Ubuntu packages: `nasm qemu-system-x86 cc65 timidity fluidsynth fluid-soundfont-gm sox ffmpeg graphviz cmake bison flex libpng-dev midicsv libmgba-dev mgba-sdl`.
 RGBDS (0.9.x) is built from source: <https://github.com/gbdev/rgbds>.
-Python: `pip install mido pyboy numpy scipy matplotlib networkx click pytest cairosvg py65`.
+Python: `pip install mido pyboy numpy scipy matplotlib networkx click pytest cairosvg py65 cynes`.
+LOOM (for `kernel-metro-map`) is built by `kernel-metro-map/scripts/build_loom.sh`.
 
 ## License
 
