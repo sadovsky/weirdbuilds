@@ -1,0 +1,24 @@
+[build-system]
+requires = ["setuptools>=64"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "kernel-metro-map"
+version = "0.1.0"
+description = "Turn a machine's loaded kernel modules into a transit poster"
+license = { text = "MIT" }
+requires-python = ">=3.12"
+dependencies = ["networkx>=3", "click>=8"]
+
+[project.optional-dependencies]
+pdf = ["cairosvg"]
+dev = ["pytest"]
+
+[project.scripts]
+kmm = "kmm.cli:main"
+
+[tool.setuptools]
+packages = ["kmm"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
