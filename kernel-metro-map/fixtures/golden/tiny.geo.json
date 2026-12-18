@@ -1,0 +1,619 @@
+{
+ "features": [
+  {
+   "geometry": {
+    "coordinates": [
+     0.0161904,
+     -0.011756
+    ],
+    "type": "Point"
+   },
+   "properties": {
+    "id": "bluetooth",
+    "station_id": "bluetooth",
+    "station_label": "bluetooth"
+   },
+   "type": "Feature"
+  },
+  {
+   "geometry": {
+    "coordinates": [
+     0.0137523,
+     -0.0219346
+    ],
+    "type": "Point"
+   },
+   "properties": {
+    "id": "bnep",
+    "station_id": "bnep",
+    "station_label": "bnep"
+   },
+   "type": "Feature"
+  },
+  {
+   "geometry": {
+    "coordinates": [
+     0.0355215,
+     -0.0068598
+    ],
+    "type": "Point"
+   },
+   "properties": {
+    "id": "cfg80211",
+    "station_id": "cfg80211",
+    "station_label": "cfg80211"
+   },
+   "type": "Feature"
+  },
+  {
+   "geometry": {
+    "coordinates": [
+     0.0,
+     -0.0
+    ],
+    "type": "Point"
+   },
+   "properties": {
+    "id": "ecc",
+    "station_id": "ecc",
+    "station_label": "ecc"
+   },
+   "type": "Feature"
+  },
+  {
+   "geometry": {
+    "coordinates": [
+     0.0081049,
+     -0.0053711
+    ],
+    "type": "Point"
+   },
+   "properties": {
+    "id": "ecdh_generic",
+    "station_id": "ecdh_generic",
+    "station_label": "ecdh_generic"
+   },
+   "type": "Feature"
+  },
+  {
+   "geometry": {
+    "coordinates": [
+     0.0448902,
+     -0.0049543
+    ],
+    "type": "Point"
+   },
+   "properties": {
+    "id": "iwlwifi",
+    "station_id": "iwlwifi",
+    "station_label": "iwlwifi"
+   },
+   "type": "Feature"
+  },
+  {
+   "geometry": {
+    "coordinates": [
+     0.0260548,
+     -0.009009
+    ],
+    "type": "Point"
+   },
+   "properties": {
+    "id": "rfkill",
+    "station_id": "rfkill",
+    "station_label": "rfkill"
+   },
+   "type": "Feature"
+  },
+  {
+   "geometry": {
+    "coordinates": [
+     0.026241,
+     -0.0514607
+    ],
+    "type": "Point"
+   },
+   "properties": {
+    "id": "snd",
+    "station_id": "snd",
+    "station_label": "snd"
+   },
+   "type": "Feature"
+  },
+  {
+   "geometry": {
+    "coordinates": [
+     0.0,
+     -0.0544213
+    ],
+    "type": "Point"
+   },
+   "properties": {
+    "id": "snd_hda_codec",
+    "station_id": "snd_hda_codec",
+    "station_label": "snd_hda_codec"
+   },
+   "type": "Feature"
+  },
+  {
+   "geometry": {
+    "coordinates": [
+     0.009173,
+     -0.0514606
+    ],
+    "type": "Point"
+   },
+   "properties": {
+    "id": "snd_hda_core",
+    "station_id": "snd_hda_core",
+    "station_label": "snd_hda_core"
+   },
+   "type": "Feature"
+  },
+  {
+   "geometry": {
+    "coordinates": [
+     0.017707,
+     -0.0570082
+    ],
+    "type": "Point"
+   },
+   "properties": {
+    "id": "snd_hwdep",
+    "station_id": "snd_hwdep",
+    "station_label": "snd_hwdep"
+   },
+   "type": "Feature"
+  },
+  {
+   "geometry": {
+    "coordinates": [
+     0.0126735,
+     -0.0419346
+    ],
+    "type": "Point"
+   },
+   "properties": {
+    "id": "snd_pcm",
+    "station_id": "snd_pcm",
+    "station_label": "snd_pcm"
+   },
+   "type": "Feature"
+  },
+  {
+   "geometry": {
+    "coordinates": [
+     0.0227407,
+     -0.0419346
+    ],
+    "type": "Point"
+   },
+   "properties": {
+    "id": "snd_timer",
+    "station_id": "snd_timer",
+    "station_label": "snd_timer"
+   },
+   "type": "Feature"
+  },
+  {
+   "geometry": {
+    "coordinates": [
+     0.0354141,
+     -0.0544213
+    ],
+    "type": "Point"
+   },
+   "properties": {
+    "id": "soundcore",
+    "station_id": "soundcore",
+    "station_label": "soundcore"
+   },
+   "type": "Feature"
+  },
+  {
+   "geometry": {
+    "coordinates": [
+     [
+      0.0161904,
+      -0.011756
+     ],
+     [
+      0.0081049,
+      -0.0053711
+     ]
+    ],
+    "type": "LineString"
+   },
+   "properties": {
+    "from": "bluetooth",
+    "id": "bluetooth>ecdh_generic",
+    "lines": [
+     {
+      "branch": "net/bluetooth#0",
+      "color": "2F6FDE",
+      "id": "net/bluetooth",
+      "label": "B",
+      "name": "Bluetooth"
+     }
+    ],
+    "to": "ecdh_generic"
+   },
+   "type": "Feature"
+  },
+  {
+   "geometry": {
+    "coordinates": [
+     [
+      0.0161904,
+      -0.011756
+     ],
+     [
+      0.0260548,
+      -0.009009
+     ]
+    ],
+    "type": "LineString"
+   },
+   "properties": {
+    "from": "bluetooth",
+    "id": "bluetooth>rfkill",
+    "lines": [
+     {
+      "branch": "net/bluetooth#1",
+      "color": "2F6FDE",
+      "id": "net/bluetooth",
+      "label": "B",
+      "name": "Bluetooth"
+     }
+    ],
+    "to": "rfkill"
+   },
+   "type": "Feature"
+  },
+  {
+   "geometry": {
+    "coordinates": [
+     [
+      0.0137523,
+      -0.0219346
+     ],
+     [
+      0.0161904,
+      -0.011756
+     ]
+    ],
+    "type": "LineString"
+   },
+   "properties": {
+    "from": "bnep",
+    "id": "bnep>bluetooth",
+    "lines": [
+     {
+      "branch": "net/bluetooth#0",
+      "color": "2F6FDE",
+      "id": "net/bluetooth",
+      "label": "B",
+      "name": "Bluetooth"
+     }
+    ],
+    "to": "bluetooth"
+   },
+   "type": "Feature"
+  },
+  {
+   "geometry": {
+    "coordinates": [
+     [
+      0.0355215,
+      -0.0068598
+     ],
+     [
+      0.0260548,
+      -0.009009
+     ]
+    ],
+    "type": "LineString"
+   },
+   "properties": {
+    "from": "cfg80211",
+    "id": "cfg80211>rfkill",
+    "lines": [
+     {
+      "branch": "drivers/net/wireless#0",
+      "color": "17A398",
+      "id": "drivers/net/wireless",
+      "label": "W",
+      "name": "Wireless"
+     },
+     {
+      "branch": "net/wireless#0",
+      "color": "0E6E66",
+      "id": "net/wireless",
+      "label": "CF",
+      "name": "cfg80211"
+     }
+    ],
+    "to": "rfkill"
+   },
+   "type": "Feature"
+  },
+  {
+   "geometry": {
+    "coordinates": [
+     [
+      0.0081049,
+      -0.0053711
+     ],
+     [
+      0.0,
+      -0.0
+     ]
+    ],
+    "type": "LineString"
+   },
+   "properties": {
+    "from": "ecdh_generic",
+    "id": "ecdh_generic>ecc",
+    "lines": [
+     {
+      "branch": "crypto#0",
+      "color": "8C6A1F",
+      "id": "crypto",
+      "label": "C",
+      "name": "Crypto"
+     },
+     {
+      "branch": "net/bluetooth#0",
+      "color": "2F6FDE",
+      "id": "net/bluetooth",
+      "label": "B",
+      "name": "Bluetooth"
+     }
+    ],
+    "to": "ecc"
+   },
+   "type": "Feature"
+  },
+  {
+   "geometry": {
+    "coordinates": [
+     [
+      0.0448902,
+      -0.0049543
+     ],
+     [
+      0.0355215,
+      -0.0068598
+     ]
+    ],
+    "type": "LineString"
+   },
+   "properties": {
+    "from": "iwlwifi",
+    "id": "iwlwifi>cfg80211",
+    "lines": [
+     {
+      "branch": "drivers/net/wireless#0",
+      "color": "17A398",
+      "id": "drivers/net/wireless",
+      "label": "W",
+      "name": "Wireless"
+     }
+    ],
+    "to": "cfg80211"
+   },
+   "type": "Feature"
+  },
+  {
+   "geometry": {
+    "coordinates": [
+     [
+      0.026241,
+      -0.0514607
+     ],
+     [
+      0.0354141,
+      -0.0544213
+     ]
+    ],
+    "type": "LineString"
+   },
+   "properties": {
+    "from": "snd",
+    "id": "snd>soundcore",
+    "lines": [
+     {
+      "branch": "sound#0",
+      "color": "E4572E",
+      "id": "sound",
+      "label": "S",
+      "name": "Sound"
+     }
+    ],
+    "to": "soundcore"
+   },
+   "type": "Feature"
+  },
+  {
+   "geometry": {
+    "coordinates": [
+     [
+      0.0,
+      -0.0544213
+     ],
+     [
+      0.009173,
+      -0.0514606
+     ]
+    ],
+    "type": "LineString"
+   },
+   "properties": {
+    "from": "snd_hda_codec",
+    "id": "snd_hda_codec>snd_hda_core",
+    "lines": [
+     {
+      "branch": "sound#0",
+      "color": "E4572E",
+      "id": "sound",
+      "label": "S",
+      "name": "Sound"
+     }
+    ],
+    "to": "snd_hda_core"
+   },
+   "type": "Feature"
+  },
+  {
+   "geometry": {
+    "coordinates": [
+     [
+      0.009173,
+      -0.0514606
+     ],
+     [
+      0.017707,
+      -0.0570082
+     ]
+    ],
+    "type": "LineString"
+   },
+   "properties": {
+    "from": "snd_hda_core",
+    "id": "snd_hda_core>snd_hwdep",
+    "lines": [
+     {
+      "branch": "sound#1",
+      "color": "E4572E",
+      "id": "sound",
+      "label": "S",
+      "name": "Sound"
+     }
+    ],
+    "to": "snd_hwdep"
+   },
+   "type": "Feature"
+  },
+  {
+   "geometry": {
+    "coordinates": [
+     [
+      0.009173,
+      -0.0514606
+     ],
+     [
+      0.0126735,
+      -0.0419346
+     ]
+    ],
+    "type": "LineString"
+   },
+   "properties": {
+    "from": "snd_hda_core",
+    "id": "snd_hda_core>snd_pcm",
+    "lines": [
+     {
+      "branch": "sound#0",
+      "color": "E4572E",
+      "id": "sound",
+      "label": "S",
+      "name": "Sound"
+     }
+    ],
+    "to": "snd_pcm"
+   },
+   "type": "Feature"
+  },
+  {
+   "geometry": {
+    "coordinates": [
+     [
+      0.017707,
+      -0.0570082
+     ],
+     [
+      0.026241,
+      -0.0514607
+     ]
+    ],
+    "type": "LineString"
+   },
+   "properties": {
+    "from": "snd_hwdep",
+    "id": "snd_hwdep>snd",
+    "lines": [
+     {
+      "branch": "sound#1",
+      "color": "E4572E",
+      "id": "sound",
+      "label": "S",
+      "name": "Sound"
+     }
+    ],
+    "to": "snd"
+   },
+   "type": "Feature"
+  },
+  {
+   "geometry": {
+    "coordinates": [
+     [
+      0.0126735,
+      -0.0419346
+     ],
+     [
+      0.0227407,
+      -0.0419346
+     ]
+    ],
+    "type": "LineString"
+   },
+   "properties": {
+    "from": "snd_pcm",
+    "id": "snd_pcm>snd_timer",
+    "lines": [
+     {
+      "branch": "sound#0",
+      "color": "E4572E",
+      "id": "sound",
+      "label": "S",
+      "name": "Sound"
+     }
+    ],
+    "to": "snd_timer"
+   },
+   "type": "Feature"
+  },
+  {
+   "geometry": {
+    "coordinates": [
+     [
+      0.0227407,
+      -0.0419346
+     ],
+     [
+      0.026241,
+      -0.0514607
+     ]
+    ],
+    "type": "LineString"
+   },
+   "properties": {
+    "from": "snd_timer",
+    "id": "snd_timer>snd",
+    "lines": [
+     {
+      "branch": "sound#0",
+      "color": "E4572E",
+      "id": "sound",
+      "label": "S",
+      "name": "Sound"
+     }
+    ],
+    "to": "snd"
+   },
+   "type": "Feature"
+  }
+ ],
+ "type": "FeatureCollection"
+}

@@ -90,17 +90,36 @@ def seed_layout(lg: nx.Graph, aspect: float = 1.5, gap: float = 2.0) -> dict[str
     return out
 
 
+def lines_property(net: Network, seg: tuple[str, str], colors: dict[str, str],
+                   codes: dict[str, str]) -> list[dict]:
+    """The ``lines`` list of one segment.
+
+    One LOOM line per subsystem: trunk and branches share an id, which LOOM
+    treats as a single forking line. (Giving every branch its own id was
+    tried; transitmap then leaves gaps where branches end at a hub.) The
+    branch id is still exported, as an extra property LOOM ignores.
+    """
+    branch = getattr(net, "_branch_cache", None)
+    if branch is None:
+        branch = {(e, ln.subsystem): ln.id for ln in net.lines for e in ln.edges}
+        net._branch_cache = branch
+    return [{"id": s, "label": codes[s], "color": colors[s].lstrip("#"), "name": line_name(s),
+             "branch": branch.get((seg, s), s)} for s in net.segments[seg]]
+
+
 def to_geojson(net: Network, colors: dict[str, str] | None = None,
-               pos: dict[str, tuple[float, float]] | None = None) -> dict:
+               pos: dict[str, tuple[float, float]] | None = None,
+               codes: dict[str, str] | None = None,
+               deg_per_unit: float = DEG_PER_UNIT) -> dict:
     lg = line_graph(net)
     subs = net.subsystems()
     colors = colors or assign_colors(subs)
-    codes = line_codes(subs)
+    codes = codes or line_codes(subs)
     pos = pos or seed_layout(lg)
 
     def ll(n):
         x, y = pos[n]
-        return [round(x * DEG_PER_UNIT, 7), round(y * DEG_PER_UNIT, 7)]
+        return [round(x * deg_per_unit, 7), round(y * deg_per_unit, 7)]
 
     feats = []
     for n in sorted(lg):
@@ -115,8 +134,7 @@ def to_geojson(net: Network, colors: dict[str, str] | None = None,
             "geometry": {"type": "LineString", "coordinates": [ll(u), ll(v)]},
             "properties": {
                 "id": f"{u}>{v}", "from": u, "to": v,
-                "lines": [{"id": s, "label": codes[s], "color": colors[s].lstrip("#"),
-                           "name": line_name(s)} for s in ss],
+                "lines": lines_property(net, (u, v), colors, codes),
             },
         })
     return {"type": "FeatureCollection", "features": feats}

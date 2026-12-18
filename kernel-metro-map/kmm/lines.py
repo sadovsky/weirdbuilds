@@ -57,8 +57,9 @@ class Network:
     def subsystems(self) -> list[str]:
         """Subsystems that own at least one line, biggest first."""
         count: dict[str, int] = {}
-        for ln in self.lines:
-            count[ln.subsystem] = count.get(ln.subsystem, 0) + len(ln.stations) - 1
+        for subs in self.segments.values():
+            for s in subs:
+                count[s] = count.get(s, 0) + 1
         return sorted(count, key=lambda s: (-count[s], s))
 
 
