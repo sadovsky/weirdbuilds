@@ -1,0 +1,23 @@
+# weirdbuilds
+
+Six odd little builds, one directory each. Every directory has its brief in
+`CLAUDE.md` and its own `README.md` with build and test instructions.
+
+| Directory | What it is |
+|---|---|
+| [`bootable-midi/`](bootable-midi/) | A Standard MIDI File that is also an x86 boot sector playing the same song on the PC speaker |
+| [`cartridge-wav/`](cartridge-wav/) | A WAV file that is also a Game Boy ROM whose audio is the game's own soundtrack |
+| [`kernel-metro-map/`](kernel-metro-map/) | Loaded kernel modules drawn as an octilinear transit poster |
+| [`particle-life-nes/`](particle-life-nes/) | Particle Life on a stock NES with a live-editable attraction table |
+| [`predator-prey-pids/`](predator-prey-pids/) | A predator-prey ecosystem made of Linux processes under cgroup limits |
+| [`tierra-boy/`](tierra-boy/) | Tom Ray's Tierra on a Game Boy, checked against a Python reference |
+
+## Toolchain
+
+Debian/Ubuntu packages: `nasm qemu-system-x86 cc65 timidity fluidsynth fluid-soundfont-gm sox ffmpeg graphviz cmake bison flex libpng-dev`.
+RGBDS (0.9.x) is built from source: <https://github.com/gbdev/rgbds>.
+Python: `pip install mido pyboy numpy scipy matplotlib networkx click pytest cairosvg py65`.
+
+## License
+
+MIT, see [LICENSE](LICENSE).
