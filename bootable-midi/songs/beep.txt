@@ -1,0 +1,3 @@
+# Milestone 1: one note. src/beep.asm beeps the same A4 for the same half second.
+@tempo=120 @gate=1
+A4:1

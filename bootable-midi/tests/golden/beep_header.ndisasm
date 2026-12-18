@@ -1,0 +1,15 @@
+00000000  4D                dec bp
+00000001  54                push sp
+00000002  686400            push word 0x64
+00000005  0000              add [bx+si],al
+00000007  06                push es
+00000008  0000              add [bx+si],al
+0000000A  0001              add [bx+di],al
+0000000C  0C00              or al,0x0
+0000000E  4D                dec bp
+0000000F  54                push sp
+00000010  726B              jc 0x7d
+00000012  0000              add [bx+si],al
+00000014  01EE              add si,bp
+00000016  00FF              add bh,bh
+00000018  043D              add al,0x3d
