@@ -204,12 +204,9 @@ set_mode:
 respawn:
         jsr clear_oam
         ldx #0
-@s:     stx tmp
-        jsr rng
-        ldx tmp
+@s:     jsr rng
         sta xs_hi,x
         jsr rng
-        ldx tmp
         sta ys_hi,x
         lda #0
         sta xs_lo,x
@@ -340,6 +337,7 @@ ui_update:
         bcs :+
         inc mode
         jsr set_mode
+        jmp @redraw             ; one respawn per tick is all a frame has room for
 :       lda pad_new
         and #BTN_DOWN
         beq :+

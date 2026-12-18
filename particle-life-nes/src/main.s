@@ -146,8 +146,10 @@ reset:
 
         lda #%00011110          ; show bg + sprites, no left-column clipping
         sta PPUMASK
-        lda #1                  ; enabling NMI inside vblank fires one at once
+        lda #1
         sta frame_ready
+        bit PPUSTATUS           ; clear a stale vblank flag: the first NMI must
+                                ; come at the start of a vblank, not late in one
         lda #%10000000          ; NMI on, bg + sprites from pattern table 0
         sta PPUCTRL
 
@@ -191,20 +193,25 @@ tick_phys:
 :       sta budget
         lda #0
         sta applied
+        lda dbg_nophys          ; test hook: draw only
+        bne tick_end
         jsr physics_slice
 tick_end:
         jmp main_tick
 
-; 16-bit Galois LFSR, returns a fresh byte in A. Clobbers Y.
+; 16-bit Galois LFSR stepped 8 times, returns a fresh byte in A. Preserves X, Y.
+; Unrolled: respawning 64 particles calls this 128 times inside one frame.
 rng:
-        ldy #8
         lda seed
-@l:     asl a
+.repeat 8
+        .scope
+        asl a
         rol seed+1
-        bcc @n
+        bcc skip
         eor #$39
-@n:     dey
-        bne @l
+skip:
+        .endscope
+.endrepeat
         sta seed
         rts
 

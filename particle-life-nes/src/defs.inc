@@ -42,6 +42,7 @@ need_ram = $0580        ; [17] scheduler tables for the current mode, index = pa
 base_ram = $05A0        ; [17]
 frac_ram = $05C0        ; [17]
 dbg_stop = $05F0        ; [2] test hook: main loop parks when tick_count == dbg_stop
+dbg_nophys = $05F2      ; test hook: non-zero skips the force pass (sprites still drawn)
 
 ax_lo  = $0600          ; force accumulators. value = hi*256 + signed(lo)
 ax_hi  = $0640

@@ -4,10 +4,11 @@
 ; a line and drops the rest. Frames alternate between
 ;     forward:  OAM order = particle rot, rot+1, rot+2 ...
 ;     backward: OAM order = particle rot-1, rot-2, rot-3 ...
-; so on a line with up to 16 particles every one is drawn at least every
-; other frame (the forward frame shows the 8 after rot, the backward frame the
-; 8 before it). rot then advances by a stride coprime with N, so lines with
-; more than 16 are still covered over a few frames.
+; so on a line with up to 16 particles the forward frame shows the 8 after rot
+; and the backward frame the 8 before it: everyone is drawn every other frame.
+; Every 4 frames rot advances by a stride coprime with N, so that lines with
+; more than 16 particles get everyone on screen eventually (at that moment a
+; particle can be missing for two frames in a row instead of one).
 
 .macro PART_LOOP stepop
         .local @loop
@@ -45,11 +46,13 @@ bwd_loop:
         PART_LOOP dey
 
 integrate_render:
+        inc parity
         lda parity
-        eor #1
-        sta parity
-        bne @back
-        ; forward frame: advance the rotation first
+        lsr a
+        bcs @back
+        ; forward frame; every 4th frame move the rotation base
+        lsr a
+        bcs :++
         lda rot
         clc
         adc rot_step
@@ -57,6 +60,7 @@ integrate_render:
         bcc :+
         sbc nparts
 :       sta rot
+:
         ldy #0
         ldx rot
         lda nparts

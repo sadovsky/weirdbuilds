@@ -106,6 +106,36 @@ particle-life-nes/
 - Sprite overflow check in Mesen's event viewer: confirm every particle is drawn at least every other frame in a dense cluster.
 - Real hardware: Everdrive N8 or PowerPak, NTSC console. PAL (~33,250 cycles/frame, 50 Hz) is a stretch.
 
+## Measured numbers (this build)
+
+Measured on the ROM's own code with the py65 harness (`python3 tools/measure.py`;
+`tests/test_cycles.py` fails if they drift). Not measured in Mesen: its
+`--testrunner` would not run in the build container. See README.md for the
+full tables and the frame diagram.
+
+| | Estimate above | Measured |
+|---|---|---|
+| Pair, culled on \|dy\| | ~30–40 | **16** |
+| Pair, culled on \|dx\| | ~30–40 | **31** |
+| Pair, interacting | ~100–180 | **107** (avg 108.9 with accumulator carries, max 157) |
+| NMI (OAM DMA, palette, VRAM queue) | ~1,500–2,500 | **704** idle, 932 worst seen |
+| Integrate + OAM per particle per tick | | 92 |
+| Apply forces + friction per particle per pass | | 159.5 |
+| Segment overhead / block-pair setup | | 149–164 / 119 |
+
+| Particles | Physics step, default preset | Worst case (every pair interacting) |
+|---|---|---|
+| 16 | 1 frame, 60 Hz | 1 frame, 60 Hz |
+| 32 | **2 frames, 30.0 Hz** (59,561 cycles wall time) | 3 frames, 20 Hz |
+| 48 | 4 frames, 15.1 Hz | 7 frames, 8.6 Hz |
+| 64 | 7 frames, 8.6 Hz | 13 frames, 4.8 Hz |
+
+The busiest tick plus its NMI is 28,873 cycles of 29,780 (64 particles, dense
+blob); no scenario produced a lag frame. Changes these numbers forced on the
+design: signed 16×16 force tables instead of 8×8 with negation, the pair loop
+in zero-page RAM with patched operands, and a budget-based scheduler so the
+time-slicing is deterministic (needed for milestone 4).
+
 ## Safety notes
 
 Nothing risky. Don't ship any Nintendo copyrighted code or assets; this is homebrew with our own CHR.

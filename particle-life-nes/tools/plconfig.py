@@ -28,14 +28,14 @@ CYC_PAIR_HIT = 112       # pair inside the box: 107 plain, +11..13 per accumulat
 CYC_PAIR_CULL_X = 31     # culled on |dx| (after the y test passed)
 CYC_PAIR_CULL_Y = 16     # culled on |dy|
 UNIT = CYC_PAIR_HIT - CYC_PAIR_CULL_X
-CYC_SEG_OVH = 148        # per segment (one i against one species block)
+CYC_SEG_OVH = 164        # per segment (one i against one species block)
 CYC_BP_OVH = 155         # per block pair: patch table pages and ranges
 CYC_APPLY_PER_PART = 160 # pass end: v += (acc - v) >> 3 for x and y
 CYC_APPLY_OVH = 80
 CYC_PER_PART_TICK = 93   # integrate position + write the OAM entry, every tick
 CYC_RENDER_OVH = 80
 CYC_NMI = 800            # NMI with OAM DMA and the HUD's two tiles
-CYC_TICK_FIXED = 550     # pad read, idle UI, HUD, loop glue
+CYC_TICK_FIXED = 600     # pad read, idle UI, HUD, loop glue
 CYC_UI = 1200            # extra on a tick with UI work: handlers + the longer NMI after it
 CYC_MARGIN = 200         # safety: rounding, one top-up, one failed check per tick
 

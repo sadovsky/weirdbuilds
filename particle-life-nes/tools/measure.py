@@ -175,6 +175,28 @@ def run_scenario(mode, ticks=300, preset=0, clumped=False, warm=20):
     return h, p
 
 
+def ui_stress(mode, ticks=400, seed=7):
+    """Button mashing with the overlay open: cursor moves, edits, redraws."""
+    import random
+    rnd = random.Random(seed)
+    h = harness65.Harness()
+    h.run_ticks(20)
+    set_mode(h, mode)
+    h.pad = 0x20
+    h.run_ticks(1)
+    h.pad = 0
+    h.run_ticks(1)
+    assert h.peek(h.sym["overlay_on"]) == 1
+    lag0 = h.peek(h.sym["lag_count"])
+    p = Probe(h)
+    for t in range(ticks):
+        # d-pad + A/B in every combination, and overlay toggles (palette write)
+        h.pad = rnd.choice([0, 0x8F, 0x4F, 0x81, 0x42, 0x88, 0x44, 0xCF, 0x20, 0x20]) if t % 2 == 0 else 0
+        h.run_ticks(1)
+    p.lag = h.peek(h.sym["lag_count"]) - lag0
+    return h, p
+
+
 def mode_of(v):
     """Most common value (the no-carry cost of a code path)."""
     return max(set(v), key=v.count) if v else 0
@@ -193,6 +215,10 @@ def summary(mode, **kw):
         "pair_cull_y": max(p.pair["cull_y"], default=0),
         "hit_frac": len(p.pair["hit"]) / max(1, allp),
         "seg_ovh": max(p.seg_ovh, default=0),
+        # without the once-per-tick reserve top-up (+26): 80th percentile
+        "seg_ovh_typ": sorted(p.seg_ovh)[len(p.seg_ovh) * 4 // 5],
+        "seg_ovh_over": sum(1 for v in p.seg_ovh if v > C.CYC_SEG_OVH),
+        "ticks": len(p.tick_work),
         "bp_ovh": max(p.bp_ovh, default=0),
         "apply_per_part": max(p.apply) / n,
         "apply_total": max(p.apply),
@@ -223,7 +249,8 @@ def main():
         mx("pair_hit"), max(r["pair_hit_avg"] for r in rows), mx("pair_hit_max")))
     print("pair, culled on x    : %d" % mx("pair_cull_x"))
     print("pair, culled on y    : %d" % mx("pair_cull_y"))
-    print("segment overhead     : %d" % mx("seg_ovh"))
+    print("segment overhead     : %d (max %d when the budget reserve is topped up)" % (
+        mx("seg_ovh_typ"), mx("seg_ovh")))
     print("block-pair overhead  : %d" % mx("bp_ovh"))
     print("apply, per particle  : %.1f" % mx("apply_per_part"))
     print("integrate + OAM      : %s" % ", ".join(

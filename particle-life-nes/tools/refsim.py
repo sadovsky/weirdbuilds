@@ -149,7 +149,7 @@ class Sim:
             if pad_new & UP and self.mode < 3:
                 self.set_mode(self.mode + 1)
                 heavy = True
-            if pad_new & DOWN and self.mode > 0:
+            elif pad_new & DOWN and self.mode > 0:
                 self.set_mode(self.mode - 1)
                 heavy = True
         else:
