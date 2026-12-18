@@ -1,0 +1,6 @@
+numpy
+matplotlib
+pillow
+pytest
+py65
+cynes
