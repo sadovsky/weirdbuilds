@@ -1,0 +1,810 @@
+#!/usr/bin/env -S python3 -I
+"""savefs - one 1 MB drive spread across 128 NES battery saves.
+
+    savefs make DISK [--fs ext2|vfat]        128 new 8 KB saves holding an empty filesystem
+    savefs check DISK                        are the saves all here, and unchanged?
+    savefs map DISK                          which save holds which file (ext2)
+    savefs repair DISK [--blank-missing]     accept the saves as they are now, and fix the filesystem
+    sudo savefs mount DISK DIR [--salvage]   128 loop devices, one device-mapper drive, one mount
+    sudo savefs unmount DISK
+    savefs status                            which disks are mounted
+
+DISK is a directory. Its saves are plain 8,192 byte files with nothing added to
+them; the order and the checksums are beside them, in disk.json. Only mount and
+unmount need root. Nothing outside DISK, DIR, /run/savefs and this disk's own
+devices is ever written.
+"""
+import argparse
+import contextlib
+import errno
+import fcntl
+import hashlib
+import json
+import os
+import re
+import secrets
+import signal
+import stat
+import struct
+import subprocess
+import sys
+import time
+
+SAVES = 128
+SAVE_BYTES = 8192
+SECTORS = SAVE_BYTES // 512
+DISK_BYTES = SAVES * SAVE_BYTES
+MANIFEST = "disk.json"
+RUN = "/run/savefs"
+FILESYSTEMS = ("ext2", "vfat")
+TOOL_ENV = {"PATH": "/usr/sbin:/usr/bin:/sbin:/bin", "LC_ALL": "C"}
+NAME_RE = re.compile(r"[^/\x00-\x1f.][^/\x00-\x1f]{0,199}\.sav")
+ID_RE = re.compile(r"[0-9a-f]{12}")
+
+
+class Problem(Exception):
+    """Something to tell the person, without a traceback."""
+
+
+def say(text=""):
+    print(text, flush=True)
+
+
+class Stop:
+    """Ctrl-C and friends during a mount: finish the tool that is running, then unwind."""
+    signals = (signal.SIGINT, signal.SIGTERM, signal.SIGHUP)
+    asked = in_tool = False
+
+    @classmethod
+    def listen(cls):
+        def stop(*_):
+            cls.asked = True
+            if not cls.in_tool:
+                raise KeyboardInterrupt
+        for s in cls.signals:
+            signal.signal(s, stop)
+
+    @classmethod
+    def ignore(cls):
+        for s in cls.signals:
+            signal.signal(s, signal.SIG_IGN)
+        cls.asked = False
+
+
+def tool(*command, ok=(0,), **options):
+    """Run a system tool; return its output, or raise with what it said."""
+    options.setdefault("stdin", subprocess.DEVNULL if "input" not in options else None)
+    if options["stdin"] is None:
+        del options["stdin"]
+    Stop.in_tool = True
+    try:        # in a session of its own, where a Ctrl-C at the terminal doesn't reach it
+        done = subprocess.run(command, env=TOOL_ENV, text=True, errors="replace", start_new_session=True,
+                              stdout=subprocess.PIPE, stderr=subprocess.STDOUT, **options)
+    except FileNotFoundError:
+        raise Problem(f"{command[0]} is not installed") from None
+    finally:
+        Stop.in_tool = False
+    if Stop.asked:
+        raise KeyboardInterrupt
+    if ok is not None and done.returncode not in ok:
+        raise Problem(f"{command[0]} failed ({done.returncode}): {done.stdout.strip()}")
+    return done
+
+
+def numbers(slots):
+    """[0, 1, 2, 9] -> '0-2, 9'"""
+    runs = []
+    for n in sorted(slots):
+        if runs and n == runs[-1][1] + 1:
+            runs[-1][1] = n
+        else:
+            runs.append([n, n])
+    return ", ".join(str(a) if a == b else f"{a}-{b}" for a, b in runs)
+
+
+# --------------------------------------------------------------------- files
+
+class Disk:
+    """An open DISK directory. Every file in it is reached through its descriptor."""
+
+    def __init__(self, path):
+        self.path = os.path.abspath(path)
+        try:
+            self.fd = os.open(self.path, os.O_RDONLY | os.O_DIRECTORY)
+        except OSError as e:
+            raise Problem(f"{path}: {e.strerror}") from None
+        self.owner = os.fstat(self.fd)
+        self.meta = self.read_manifest()
+        self.id, self.fs = self.meta["id"], self.meta["fs"]
+        self.saves = self.meta["saves"]
+        self.device = f"savefs-{self.id}"
+
+    def lock(self):
+        try:
+            fcntl.flock(self.fd, fcntl.LOCK_EX | fcntl.LOCK_NB)
+        except BlockingIOError:
+            raise Problem("another savefs command is working on this disk") from None
+
+    def read_manifest(self):
+        try:
+            fd = os.open(MANIFEST, os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK, dir_fd=self.fd)
+            with os.fdopen(fd) as f:
+                meta = json.loads(f.read(1 << 20))
+            saves = meta["saves"]
+            names = [s["name"] for s in saves]
+            good = (meta["format"] == 1 and ID_RE.fullmatch(meta["id"]) and meta["fs"] in FILESYSTEMS
+                    and len(saves) == SAVES and len(set(names)) == SAVES
+                    and all(NAME_RE.fullmatch(n) for n in names)
+                    and all(re.fullmatch(r"[0-9a-f]{64}", s["sha256"]) for s in saves)
+                    and (meta["mounted"] is None
+                         or all(isinstance(m, int) for m in meta["mounted"].values())))
+        except FileNotFoundError:
+            raise Problem(f"{self.path} has no {MANIFEST}, so it is not a save file disk") from None
+        except OSError as e:
+            raise Problem(f"{MANIFEST}: {e.strerror}") from None
+        except (ValueError, KeyError, TypeError, AttributeError):
+            good = False
+        if not good:
+            raise Problem(f"{MANIFEST} is damaged or was not written by savefs")
+        return meta
+
+    def write_file(self, name, data, mode=0o644):
+        """Replace a file in one step, owned by whoever owns DISK."""
+        temp = f".{name}.{secrets.token_hex(4)}"
+        fd = os.open(temp, os.O_WRONLY | os.O_CREAT | os.O_EXCL | os.O_NOFOLLOW, 0o600, dir_fd=self.fd)
+        try:
+            with os.fdopen(fd, "wb") as f:
+                f.write(data)
+                if os.geteuid() == 0:
+                    os.fchown(f.fileno(), self.owner.st_uid, self.owner.st_gid)
+                os.fchmod(f.fileno(), mode)
+                f.flush()
+                os.fsync(f.fileno())
+            os.rename(temp, name, src_dir_fd=self.fd, dst_dir_fd=self.fd)
+        except BaseException:
+            with contextlib.suppress(OSError):
+                os.unlink(temp, dir_fd=self.fd)
+            raise
+        os.fsync(self.fd)
+
+    def write_manifest(self):
+        self.write_file(MANIFEST, (json.dumps(self.meta, indent=1) + "\n").encode())
+
+    def open_save(self, name, flags=os.O_RDONLY):
+        """A descriptor for one save, or a reason it can't be used."""
+        try:
+            fd = os.open(name, flags | os.O_NOFOLLOW | os.O_NONBLOCK, dir_fd=self.fd)
+        except FileNotFoundError:
+            return None, "missing"
+        except OSError as e:
+            return None, "a symlink" if e.errno == errno.ELOOP else e.strerror
+        info = os.fstat(fd)
+        if not stat.S_ISREG(info.st_mode):
+            why = "not a regular file"
+        elif info.st_size != SAVE_BYTES:
+            why = f"{info.st_size:,} bytes instead of {SAVE_BYTES:,}"
+        elif info.st_nlink != 1:
+            why = "hard linked from somewhere else"
+        elif info.st_uid != self.owner.st_uid:
+            why = "owned by a different user than the disk"
+        else:
+            return fd, None
+        os.close(fd)
+        return None, why
+
+    def read_save(self, name):
+        fd, why = self.open_save(name)
+        if fd is None:
+            return None, why
+        with os.fdopen(fd, "rb") as f:
+            return f.read(), None
+
+    def survey(self):
+        return Survey(self)
+
+
+class Survey:
+    """What is in DISK now, matched against disk.json by content, then by name."""
+
+    def __init__(self, disk):
+        files = sorted(n for n in os.listdir(disk.fd) if NAME_RE.fullmatch(n))
+        self.data, self.reasons, by_hash = {}, {}, {}
+        for name in files:
+            data, why = disk.read_save(name)
+            if data is None:
+                self.reasons[name] = why
+                continue
+            self.data[name] = data
+            by_hash.setdefault(hashlib.sha256(data).hexdigest(), []).append(name)
+
+        self.files = [None] * SAVES     # which file fills each place on the drive
+        taken = set()
+
+        def fill(slot, name):
+            self.files[slot] = name
+            taken.add(name)
+
+        for slot, save in enumerate(disk.saves):
+            if save["name"] in by_hash.get(save["sha256"], ()):
+                fill(slot, save["name"])
+        self.moved, self.changed, self.missing = [], [], []
+        for slot, save in enumerate(disk.saves):
+            if self.files[slot] is None:
+                for name in by_hash.get(save["sha256"], ()):
+                    if name not in taken:
+                        fill(slot, name)
+                        self.moved.append(slot)
+                        break
+        for slot, save in enumerate(disk.saves):
+            if self.files[slot] is None:
+                if save["name"] in self.data and save["name"] not in taken:
+                    fill(slot, save["name"])
+                    self.changed.append(slot)
+                else:
+                    self.missing.append(slot)
+        self.extra = [n for n in files if n not in taken and n not in
+                      {disk.saves[s]["name"] for s in self.missing}]
+
+    def image(self):
+        """The drive as one string of bytes, missing saves as zeros."""
+        return b"".join(self.data[n] if n else bytes(SAVE_BYTES) for n in self.files)
+
+    def report(self, disk):
+        intact = SAVES - len(self.moved) - len(self.changed) - len(self.missing)
+        say(f"{intact} of {SAVES} saves are in place and unchanged.")
+        if self.moved:
+            say(f"{len(self.moved)} renamed or shuffled, found by their contents:")
+            for slot in self.moved[:8]:
+                say(f"  save {slot} ({disk.saves[slot]['name']}) is now {self.files[slot]}")
+            if len(self.moved) > 8:
+                say(f"  and {len(self.moved) - 8} more")
+        for slot in self.changed:
+            say(f"  save {slot} ({self.files[slot]}) has changed")
+        for slot in self.missing:
+            name = disk.saves[slot]["name"]
+            why = self.reasons.get(name, "missing")
+            say(f"  save {slot} ({name}) can't be used: {why}")
+        for name in self.extra:
+            say(f"  {name} isn't part of this disk")
+
+
+@contextlib.contextmanager
+def as_file(image):
+    """The drive as an anonymous in-memory file, for tools that want a path."""
+    fd = os.memfd_create("savefs")
+    try:
+        with os.fdopen(os.dup(fd), "wb") as f:
+            f.write(image)
+        yield fd, f"/proc/self/fd/{fd}"
+    finally:
+        os.close(fd)
+
+
+def fsck(fs, image, fix=False):
+    """(is it sound, what the checker said, the image afterwards)"""
+    with as_file(image) as (fd, path):
+        if fs == "ext2":
+            done = tool("e2fsck", "-f", "-y" if fix else "-n", path, ok=None, pass_fds=[fd])
+            sound = done.returncode in ((0, 1) if fix else (0,))
+        else:
+            done = tool("fsck.vfat", "-a" if fix else "-n", path, ok=None, pass_fds=[fd])
+            sound = done.returncode in ((0, 1) if fix else (0,))
+        return sound, done.stdout.strip(), os.pread(fd, DISK_BYTES, 0)
+
+
+# ------------------------------------------------------- commands without root
+
+def cmd_make(args):
+    path = os.path.abspath(args.disk)
+    with as_file(bytes(DISK_BYTES)) as (fd, image):
+        if args.fs == "ext2":
+            # No journal fits: the smallest is 1,024 blocks, the whole drive.
+            tool("mke2fs", "-q", "-F", "-t", "ext2", "-b", "1024", "-I", "256", "-N", "128", "-m", "0",
+                 "-O", "^resize_inode,^dir_index", "-E", f"root_owner={os.getuid()}:{os.getgid()}",
+                 "-L", "128 SAVES", image, pass_fds=[fd])
+        else:
+            tool("mkfs.vfat", "-F", "12", "-S", "512", "-s", "1", "-f", "1", "-r", "112",
+                 "-n", "128 SAVES", image, pass_fds=[fd])
+        data = os.pread(fd, DISK_BYTES, 0)
+    try:
+        os.mkdir(path)
+    except FileExistsError:
+        raise Problem(f"{args.disk} already exists; make only writes to a new directory") from None
+    except OSError as e:
+        raise Problem(f"{args.disk}: {e.strerror}") from None
+    made = []
+    try:
+        saves = []
+        for slot in range(SAVES):
+            chunk = data[slot * SAVE_BYTES:(slot + 1) * SAVE_BYTES]
+            name = f"{slot:03}.sav"
+            with open(os.path.join(path, name), "xb") as f:
+                made.append(name)
+                f.write(chunk)
+            saves.append({"name": name, "sha256": hashlib.sha256(chunk).hexdigest()})
+        meta = {"format": 1, "id": secrets.token_hex(6), "fs": args.fs, "mounted": None, "saves": saves}
+        with open(os.path.join(path, MANIFEST), "x") as f:
+            made.append(MANIFEST)
+            f.write(json.dumps(meta, indent=1) + "\n")
+    except BaseException:
+        for name in made:
+            os.unlink(os.path.join(path, name))
+        os.rmdir(path)
+        raise
+    say(f"Made {SAVES} saves in {args.disk}, together one empty {DISK_BYTES:,} byte {args.fs} drive.")
+
+
+def cmd_check(args):
+    disk = Disk(args.disk)
+    if disk.meta["mounted"] is not None:
+        if is_mounted(disk):
+            say("This disk is mounted. Unmount it to check its saves.")
+            return 1
+        say("This disk was never unmounted (a crash or power cut?), so its checksums are out of date.")
+        say("Run: savefs repair " + args.disk)
+        return 1
+    survey = disk.survey()
+    survey.report(disk)
+    sound, said, _ = fsck(disk.fs, survey.image())
+    say("The filesystem on them is sound." if sound else "The filesystem on them is damaged:\n" + said)
+    tell_affected(disk, survey)
+    return 0 if sound and not survey.changed and not survey.missing else 1
+
+
+def cmd_repair(args):
+    disk = Disk(args.disk)
+    disk.lock()
+    if is_mounted(disk):
+        raise Problem("this disk is mounted; unmount it first")
+    survey = disk.survey()
+    survey.report(disk)
+    for slot in survey.missing:
+        if disk.saves[slot]["name"] in survey.reasons:
+            raise Problem(f"move {disk.saves[slot]['name']} out of the way first; repair won't overwrite it")
+    if survey.missing and not args.blank_missing:
+        raise Problem(f"put save {numbers(survey.missing)} back if you can (any .sav name will do)\n"
+                      f"  savefs repair {args.disk} --blank-missing   goes on without, with blank saves instead")
+    tell_affected(disk, survey)
+    before = survey.image()
+    sound, said, after = fsck(disk.fs, before)
+    if not sound or disk.meta["mounted"] is not None:
+        sound, said, after = fsck(disk.fs, before, fix=True)
+    if not sound:
+        raise Problem("the filesystem is beyond repair, and nothing was written:\n" + said)
+    if before != after:
+        backup = time.strftime("before-repair-%Y%m%d-%H%M%S.img")
+        disk.write_file(backup, before)
+        say(f"The filesystem needed fixing:\n{said}\nThe drive as it was is in {backup}.")
+    modes = disk.meta["mounted"] or {}
+    for slot, name in enumerate(survey.files):
+        old, new = (image[slot * SAVE_BYTES:(slot + 1) * SAVE_BYTES] for image in (before, after))
+        if name is None or old != new:
+            name = name or disk.saves[slot]["name"]
+            disk.write_file(name, new)
+        disk.saves[slot] = {"name": name, "sha256": hashlib.sha256(new).hexdigest()}
+        if name in modes:
+            os.chmod(name, modes[name] & 0o666, dir_fd=disk.fd)
+    disk.meta["mounted"] = None
+    disk.write_manifest()
+    say("The saves as they are now are the disk.")
+
+
+def ext2_files(image):
+    """[(path, size, its block numbers)] for every file and directory, by asking debugfs."""
+    def ask(commands):
+        with as_file(image) as (fd, path):
+            out = tool("debugfs", "-f", "-", path, input="\n".join(commands) + "\n", pass_fds=[fd]).stdout
+        answers = re.split(r"^debugfs: .*\n", out, flags=re.M)[1:]
+        if len(answers) != len(commands):
+            raise Problem("debugfs could not read this drive:\n" + out.strip())
+        return answers
+
+    found, level, seen = [("/", 0, 2)], [("/", 2)], {2}
+    while level:
+        listings, below = ask([f"ls -p <{ino}>" for _, ino in level]), []
+        for (parent, _), listing in zip(level, listings):
+            for line in listing.splitlines():
+                m = re.fullmatch(r"/(\d+)/(\d{6})/\d*/\d*/(.*)/(\d*)/", line)
+                if not m or m[3] in (".", ".."):
+                    continue
+                ino, path = int(m[1]), parent + m[3]
+                if ino in seen or ino == 0:
+                    continue
+                seen.add(ino)
+                if m[2].startswith("04"):
+                    path += "/"
+                    below.append((path, ino))
+                found.append((path, int(m[4] or 0), ino))
+        level = below
+    blocks = ask([f"blocks <{ino}>" for _, _, ino in found])
+    return [(path, size, [int(b) for b in said.split() if b.isdigit()])
+            for (path, size, _), said in zip(found, blocks)]
+
+
+def system_saves(image):
+    """The saves holding the superblock, bitmaps and all 128 inodes of 256 bytes."""
+    inode_table = struct.unpack_from("<I", image, 2048 + 8)[0]
+    return range((inode_table + 32 - 1) * 1024 // SAVE_BYTES + 1)
+
+
+def saves_of(blocks):
+    return sorted({b * 1024 // SAVE_BYTES for b in blocks})
+
+
+def tell_affected(disk, survey):
+    """Name the files that touch changed or missing saves."""
+    bad = {*survey.changed, *survey.missing}
+    if not bad or disk.fs != "ext2":
+        return
+    try:
+        files = ext2_files(survey.image())
+    except Problem:
+        say("Too much is gone to tell which files were on them.")
+        return
+    hit = [path for path, _, blocks in files if bad & set(saves_of(blocks))]
+    if bad & set(system_saves(survey.image())):
+        say("Those include the filesystem's own tables, so any file may be affected.")
+    say("Files with something on those saves: " + (", ".join(hit) or "none"))
+
+
+def cmd_map(args):
+    disk = Disk(args.disk)
+    if disk.fs != "ext2":
+        raise Problem("map only reads ext2 disks")
+    if is_mounted(disk):
+        raise Problem("this disk is mounted; unmount it first")
+    survey = disk.survey()
+    image = survey.image()
+    files = [(path, size, saves_of(blocks)) for path, size, blocks in ext2_files(image)]
+    system = system_saves(image)
+    count = [0] * SAVES
+    for _, _, slots in files:
+        for slot in slots:
+            count[slot] += 1
+    say("One character per save: # filesystem tables, 1-9 how many files are in it, . empty")
+    for row in range(0, SAVES, 32):
+        say(f"  {row:3}  " + "".join("#" if s in system else "." if not count[s] else str(min(count[s], 9))
+                                     for s in range(row, row + 32)))
+    say()
+    width = max(len(path) for path, _, _ in files)
+    for path, size, slots in sorted(files):
+        say(f"  {path:{width}}  {size:>7,}  " + (f"saves {numbers(slots)}" if slots else "no blocks of its own"))
+
+
+# ---------------------------------------------------------- devices, as root
+
+LOOP_CTL_GET_FREE, LOOP_CONFIGURE = 0x4C82, 0x4C0A
+LO_READ_ONLY, LO_AUTOCLEAR = 1, 4
+
+
+def attach(save_fd, name, read_only):
+    """A loop device over one open save. Returns (path, descriptor).
+
+    AUTOCLEAR means the kernel frees the device when its last user closes it.
+    That is this process at first and the drive after that, so a crash at any
+    point leaves no loop devices behind.
+    """
+    label = name.encode()[:63]
+    flags = LO_AUTOCLEAR | (LO_READ_ONLY if read_only else 0)
+    info = struct.pack("<5Q4I64s64s32s2Q", 0, 0, 0, 0, SAVE_BYTES, 0, 0, 0, flags, label, b"", b"", 0, 0)
+    config = struct.pack("<2I", save_fd, 512) + info + bytes(64)
+    control = os.open("/dev/loop-control", os.O_RDWR)
+    try:
+        for _ in range(200):
+            path = f"/dev/loop{fcntl.ioctl(control, LOOP_CTL_GET_FREE)}"
+            for _ in range(50):
+                if os.path.exists(path):
+                    break
+                time.sleep(0.02)
+            loop = os.open(path, os.O_RDONLY if read_only else os.O_RDWR)
+            try:
+                fcntl.ioctl(loop, LOOP_CONFIGURE, config)
+                return path, loop
+            except OSError as e:
+                os.close(loop)
+                if e.errno != errno.EBUSY:      # EBUSY: someone else took it first
+                    raise
+        raise Problem("no free loop device")
+    finally:
+        os.close(control)
+
+
+def device_number(disk):
+    """'major:minor' of this disk's drive, or None if it doesn't exist."""
+    done = tool("dmsetup", "info", "-c", "--noheadings", "--separator", ":", "-o", "major,minor,uuid",
+                disk.device, ok=None)
+    if done.returncode:
+        return None
+    major, minor, uuid = done.stdout.strip().split(":")
+    if uuid != f"SAVEFS-{disk.id}":
+        raise Problem(f"/dev/mapper/{disk.device} exists but savefs didn't make it")
+    return f"{major}:{minor}"
+
+
+def node(number):
+    """The kernel's own name for the drive: /dev/mapper needs udev to be running."""
+    path = f"/dev/dm-{number.split(':')[1]}"
+    for _ in range(100):
+        if os.path.exists(path):
+            return path
+        time.sleep(0.02)
+    raise Problem(f"{path} did not appear")
+
+
+def mountpoints(number):
+    """Every place a device is mounted, the newest first."""
+    found = []
+    with open("/proc/self/mountinfo", encoding="utf-8", errors="surrogateescape") as f:
+        for line in f:
+            fields = line.split()
+            if fields[2] == number:
+                found.append(re.sub(r"\\([0-7]{3})", lambda m: chr(int(m[1], 8)), fields[4]))
+    return found[::-1]
+
+
+def is_mounted(disk):
+    """Readable without root: the kernel lists device-mapper names in /sys."""
+    with contextlib.suppress(OSError):
+        for block in os.listdir("/sys/class/block"):
+            if block.startswith("dm-"):
+                with contextlib.suppress(OSError), open(f"/sys/class/block/{block}/dm/name") as f:
+                    if f.read().strip() == disk.device:
+                        return True
+    return False
+
+
+def need_root():
+    if os.geteuid() != 0:
+        raise Problem("this needs root, for the loop devices and the mount: use sudo")
+
+
+def state_path(disk):
+    return f"{RUN}/{disk.id}.json"
+
+
+def read_state(disk):
+    try:
+        with open(state_path(disk)) as f:
+            return json.load(f)
+    except FileNotFoundError:
+        return None
+
+
+def remove_state(disk):
+    for path in (state_path(disk), state_path(disk) + ".new"):
+        with contextlib.suppress(FileNotFoundError):
+            os.unlink(path)
+
+
+def remove_device(disk):
+    for attempt in range(20):               # udev may still be looking at it
+        done = tool("dmsetup", "remove", disk.device, ok=None)
+        if done.returncode == 0:
+            return
+        time.sleep(0.1)
+    raise Problem(f"could not remove /dev/mapper/{disk.device}: {done.stdout.strip()}")
+
+
+def restore_modes(disk):
+    for name, mode in (disk.meta["mounted"] or {}).items():
+        if NAME_RE.fullmatch(name):
+            fd, _ = disk.open_save(name)
+            if fd is not None:
+                os.fchmod(fd, mode & 0o666)
+                os.close(fd)
+
+
+def cmd_mount(args):
+    need_root()
+    disk = Disk(args.disk)
+    disk.lock()
+    if device_number(disk):
+        state = read_state(disk) or {}
+        raise Problem(f"this disk is already in use, from {state.get('disk', 'an unknown place')}; unmount it first")
+    if disk.meta["mounted"] is not None:
+        raise Problem("this disk was never unmounted (a crash or power cut?)\n"
+                      f"  savefs repair {args.disk}   checks it and brings it up to date")
+    where = os.path.realpath(args.dir)
+    if os.path.lexists(where):
+        if not os.path.isdir(where) or os.path.ismount(where) or os.listdir(where):
+            raise Problem(f"{args.dir} has to be an empty directory, or not exist yet")
+    if where == os.path.realpath(disk.path):
+        raise Problem("the mount point can't be the disk directory itself")
+
+    survey = disk.survey()
+    if survey.moved or survey.changed or survey.missing:
+        survey.report(disk)
+    if (survey.changed or survey.missing) and not args.salvage:
+        raise Problem("not mounted, because those saves would damage the drive or already have\n"
+                      f"  savefs repair {args.disk}                 accept the saves as they are now\n"
+                      f"  sudo savefs mount {args.disk} {args.dir} --salvage   read-only, to copy files off")
+    if not args.salvage:
+        sound, said, _ = fsck(disk.fs, survey.image())
+        if not sound:
+            raise Problem(f"the filesystem is damaged\n{said}\n  savefs repair {args.disk}   fixes it")
+
+    Stop.listen()
+    undo = []           # what to put back, newest last, if anything below fails
+    saves, loops = [], []
+    try:
+        undo.append(lambda: [os.close(fd) for fd in saves + loops])
+        table, inodes, modes = [], {}, {}
+        for slot, name in enumerate(survey.files):
+            start = slot * SECTORS
+            if name is None:
+                table.append(f"{start} {SECTORS} error")
+                continue
+            fd, why = disk.open_save(name, os.O_RDONLY if args.salvage else os.O_RDWR)
+            if fd is None:
+                raise Problem(f"{name}: {why}")
+            saves.append(fd)
+            if os.pread(fd, SAVE_BYTES, 0) != survey.data[name]:
+                raise Problem(f"{name} changed just now; is an emulator running?")
+            info = os.fstat(fd)
+            inodes[name], modes[name] = info.st_ino, stat.S_IMODE(info.st_mode)
+            path, loop = attach(fd, name, args.salvage)
+            loops.append(loop)
+            table.append(f"{start} {SECTORS} linear {path} 0")
+
+        os.makedirs(RUN, mode=0o700, exist_ok=True)
+        made_dir = not os.path.lexists(where)
+        state = {"disk": disk.path, "dir": where, "made_dir": made_dir, "salvage": args.salvage, "inodes": inodes}
+        undo.append(lambda: remove_state(disk))
+        with open(state_path(disk) + ".new", "w") as f:
+            json.dump(state, f)
+        os.rename(state_path(disk) + ".new", state_path(disk))
+
+        if not args.salvage:
+            for slot, name in enumerate(survey.files):
+                disk.saves[slot]["name"] = name
+            disk.meta["mounted"] = modes
+
+            def unmark():
+                restore_modes(disk)
+                disk.meta["mounted"] = None
+                disk.write_manifest()
+            undo.append(unmark)
+            disk.write_manifest()
+            # Read-only while mounted, so that an emulator can't write under the drive.
+            for fd in saves:
+                os.fchmod(fd, stat.S_IMODE(os.fstat(fd).st_mode) & 0o444)
+
+        command = ["dmsetup", "create", disk.device, "--uuid", f"SAVEFS-{disk.id}"]
+        undo.append(lambda: device_number(disk) and remove_device(disk))
+        tool(*command, *(["--readonly"] if args.salvage else []), input="\n".join(table) + "\n")
+
+        if made_dir:
+            undo.append(lambda: os.path.isdir(where) and os.rmdir(where))
+            os.mkdir(where)
+            os.chown(where, disk.owner.st_uid, disk.owner.st_gid)
+        options = "nosuid,nodev" + (",ro" if args.salvage else "")
+        if disk.fs == "vfat":
+            options += f",uid={disk.owner.st_uid},gid={disk.owner.st_gid}"
+        elif not args.salvage:
+            options += ",errors=remount-ro"
+        number = device_number(disk)
+        undo.append(lambda: [tool("umount", place) for place in mountpoints(number)])
+        tool("mount", "-t", disk.fs, "-o", options, node(number), where)
+        Stop.ignore()        # mounted: too late to stop
+    except BaseException as failure:
+        Stop.ignore()
+        for step in reversed(undo):
+            try:
+                step()
+            except Exception as e:      # keep going: later steps free more
+                say(f"savefs: while cleaning up: {e}")
+        if isinstance(failure, OSError):
+            raise Problem(f"could not mount: {failure}") from None
+        raise
+    for fd in saves + loops:
+        os.close(fd)
+    space = os.statvfs(where)
+    say(f"Mounted {len(loops)} saves on {args.dir}" + (", read-only." if args.salvage else
+        f", {space.f_bavail * space.f_frsize // 1024} KB free."))
+    if survey.missing:
+        say(f"Reading anything on save {numbers(survey.missing)} gives an I/O error.")
+
+
+def cmd_unmount(args):
+    need_root()
+    disk = Disk(args.disk)
+    disk.lock()
+    number, state = device_number(disk), read_state(disk)
+    if number is None:
+        if disk.meta["mounted"] is not None:
+            raise Problem("this disk isn't mounted now, but it was never unmounted (a crash or power cut?)\n"
+                          f"  savefs repair {args.disk}   checks it and brings it up to date")
+        raise Problem("this disk isn't mounted")
+    if state is None or os.path.realpath(state["disk"]) != os.path.realpath(disk.path):
+        raise Problem(f"this disk's drive was mounted from {state['disk'] if state else 'an unknown place'}, not here")
+
+    for where in mountpoints(number):
+        done = tool("umount", where, ok=None)
+        if done.returncode:
+            raise Problem(f"still mounted, nothing was changed: {done.stdout.strip()}")
+
+    Stop.ignore()            # quick from here, and best not left half done
+    if not state["salvage"]:
+        with open(node(number), "rb+", buffering=0) as f:
+            os.fsync(f.fileno())
+            drive = os.pread(f.fileno(), DISK_BYTES, 0)
+        if len(drive) != DISK_BYTES:
+            raise Problem("could not read the drive back; it is unmounted but its devices are still there")
+        for slot, save in enumerate(disk.saves):
+            chunk = drive[slot * SAVE_BYTES:(slot + 1) * SAVE_BYTES]
+            name, mode = save["name"], disk.meta["mounted"].get(save["name"], 0o644) & 0o666
+            try:
+                info = os.stat(name, dir_fd=disk.fd, follow_symlinks=False)
+            except FileNotFoundError:
+                info = None
+            if info is None or info.st_ino != state["inodes"][name]:
+                # Something replaced or deleted the file while the drive was using it.
+                # The drive still has the real one, so write that back beside it.
+                if info is not None:
+                    aside = f"{name}.replaced-{secrets.token_hex(2)}"
+                    os.rename(name, aside, src_dir_fd=disk.fd, dst_dir_fd=disk.fd)
+                    say(f"{name} was replaced while mounted. The other one is now {aside}.")
+                else:
+                    say(f"{name} was deleted while mounted. Wrote it back.")
+                disk.write_file(name, chunk, mode)
+            elif disk.read_save(name)[0] != chunk:
+                say(f"{name} was written to while mounted. Run check before trusting it.")
+            save["sha256"] = hashlib.sha256(chunk).hexdigest()
+    remove_device(disk)
+    if not state["salvage"]:
+        restore_modes(disk)
+        disk.meta["mounted"] = None
+        disk.write_manifest()
+    remove_state(disk)
+    if state["made_dir"]:
+        with contextlib.suppress(OSError):
+            os.rmdir(state["dir"])
+    say(f"Unmounted. {args.disk} is {SAVES} ordinary save files again.")
+
+
+def cmd_status(args):
+    lines = []
+    with contextlib.suppress(OSError):
+        for block in sorted(os.listdir("/sys/class/block")):
+            if block.startswith("dm-"):
+                with contextlib.suppress(OSError):
+                    name = open(f"/sys/class/block/{block}/dm/name").read().strip()
+                    number = open(f"/sys/class/block/{block}/dev").read().strip()
+                    if name.startswith("savefs-"):
+                        loops = len(os.listdir(f"/sys/class/block/{block}/slaves"))
+                        where = ", ".join(mountpoints(number)) or "nowhere (run unmount)"
+                        lines.append(f"{name}: {loops} saves, mounted on {where}")
+    say("\n".join(lines) or "No save file disks are mounted.")
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    commands = parser.add_subparsers(dest="command", required=True, metavar="COMMAND")
+    for name, run in (("make", cmd_make), ("check", cmd_check), ("map", cmd_map), ("repair", cmd_repair),
+                      ("mount", cmd_mount), ("unmount", cmd_unmount), ("status", cmd_status)):
+        sub = commands.add_parser(name)
+        sub.set_defaults(run=run)
+        if name != "status":
+            sub.add_argument("disk", metavar="DISK")
+        if name == "make":
+            sub.add_argument("--fs", choices=FILESYSTEMS, default="ext2")
+        if name == "repair":
+            sub.add_argument("--blank-missing", action="store_true",
+                             help="put blank saves where any are missing")
+        if name == "mount":
+            sub.add_argument("dir", metavar="DIR")
+            sub.add_argument("--salvage", action="store_true",
+                             help="read-only, even with saves changed or missing")
+    args = parser.parse_args()
+    try:
+        return args.run(args) or 0
+    except Problem as e:
+        print(f"savefs: {e}", file=sys.stderr)
+        return 1
+    except KeyboardInterrupt:
+        print("savefs: stopped", file=sys.stderr)
+        return 130
+
+
+if __name__ == "__main__":
+    sys.exit(main())
