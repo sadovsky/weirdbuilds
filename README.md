@@ -12,6 +12,7 @@ Odd little builds, one directory each. Every directory has its brief in
 | [`nes-coreutils/`](nes-coreutils/) | `cat`, `wc` and `rot13` as NES ROMs that Linux runs in a bash pipeline |
 | [`particle-life-nes/`](particle-life-nes/) | Particle Life on a stock NES with a live-editable attraction table |
 | [`predator-prey-pids/`](predator-prey-pids/) | A predator-prey ecosystem made of Linux processes under cgroup limits |
+| [`save-file-disk/`](save-file-disk/) | A Linux filesystem mounted from 128 NES battery saves, with a cartridge that edits them |
 | [`sed-6502/`](sed-6502/) | A 6502 emulator written in sed that runs the Apple 1's Woz Monitor |
 | [`tierra-boy/`](tierra-boy/) | Tom Ray's Tierra on a Game Boy, checked against a Python reference |
 
