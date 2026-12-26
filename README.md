@@ -1,6 +1,6 @@
 # weirdbuilds
 
-Seven odd little builds, one directory each. Every directory has its brief in
+Odd little builds, one directory each. Every directory has its brief in
 `CLAUDE.md` and its own `README.md` with build and test instructions.
 
 | Directory | What it is |
@@ -8,6 +8,7 @@ Seven odd little builds, one directory each. Every directory has its brief in
 | [`bootable-midi/`](bootable-midi/) | A Standard MIDI File that is also an x86 boot sector playing the same song on the PC speaker |
 | [`cartridge-wav/`](cartridge-wav/) | A WAV file that is also a Game Boy ROM whose audio is the game's own soundtrack |
 | [`kernel-metro-map/`](kernel-metro-map/) | Loaded kernel modules drawn as an octilinear transit poster |
+| [`nes-coreutils/`](nes-coreutils/) | `cat`, `wc` and `rot13` as NES ROMs that Linux runs in a bash pipeline |
 | [`particle-life-nes/`](particle-life-nes/) | Particle Life on a stock NES with a live-editable attraction table |
 | [`predator-prey-pids/`](predator-prey-pids/) | A predator-prey ecosystem made of Linux processes under cgroup limits |
 | [`sed-6502/`](sed-6502/) | A 6502 emulator written in sed that runs the Apple 1's Woz Monitor |
