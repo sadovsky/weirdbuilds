@@ -7,6 +7,7 @@ Odd little builds, one directory each. Every directory has its brief in
 |---|---|
 | [`bootable-midi/`](bootable-midi/) | A Standard MIDI File that is also an x86 boot sector playing the same song on the PC speaker |
 | [`cartridge-wav/`](cartridge-wav/) | A WAV file that is also a Game Boy ROM whose audio is the game's own soundtrack |
+| [`echo-creatures/`](echo-creatures/) | A SNES ROM that grows patterns inside its sound chip's echo buffer, seen and heard |
 | [`kernel-metro-map/`](kernel-metro-map/) | Loaded kernel modules drawn as an octilinear transit poster |
 | [`nes-coreutils/`](nes-coreutils/) | `cat`, `wc` and `rot13` as NES ROMs that Linux runs in a bash pipeline |
 | [`particle-life-nes/`](particle-life-nes/) | Particle Life on a stock NES with a live-editable attraction table |
